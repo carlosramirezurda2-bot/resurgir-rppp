@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>ENTREVISTA - RESURGIR RP</title>
+    <style>
+        :root { --neon: #00ff41; --danger: #ff0000; --bg: #020202; }
+        body, html { margin: 0; padding: 0; width: 100%; height: 100%; background: var(--bg); color: var(--neon); font-family: 'Courier New', monospace; overflow: hidden; display: flex; }
+
+        /* PANEL IZQUIERDO */
+        #left-panel { width: 280px; border-right: 1px solid var(--neon); display: flex; flex-direction: column; align-items: center; padding: 20px; background: rgba(0,255,65,0.02); }
+        #lock-status { margin-top: 20px; padding: 10px; border: 1px solid var(--neon); font-size: 12px; text-align: center; width: 80%; }
+        .active-lock { background: var(--neon); color: black; font-weight: bold; }
+
+        /* ÁREA CENTRAL: MINI SNAKE HARDCORE */
+        #main-monitor { flex-grow: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        #game-box { position: relative; padding: 10px; border: 2px solid var(--neon); background: #000; box-shadow: 0 0 30px rgba(0,255,65,0.1); }
+        canvas { display: block; background: #000; }
+
+        /* PANEL DERECHO */
+        #right-panel { width: 240px; border-left: 1px solid var(--neon); padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+        .info-box { border: 1px solid var(--neon); padding: 10px; font-size: 11px; }
+
+        /* MUERTE */
+        #death { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; z-index: 1000; flex-direction: column; align-items: center; justify-content: center; color: var(--danger); }
+        .retry-btn { padding: 20px 60px; cursor: pointer; font-family: 'Courier New'; font-weight: bold; font-size: 1.2rem; background: var(--neon); border: none; color: black; margin-top: 20px; }
+    </style>
+</head>
+<body>
+
+    <div id="left-panel">
+        <h2 style="font-size: 1.2rem; text-align: center;">RESURGIR RP<br>SISTEMA DE ACCESO</h2>
+        <div id="lock-status">RATÓN LIBRE</div>
+        <p style="font-size: 10px; margin-top: 20px; text-align: center; color: #888;">
+            HAGA CLIC EN EL JUEGO PARA BLOQUEAR EL CURSOR.<br><br>
+            SI EL RATÓN ESCAPA DEL BLOQUEO, EL TEST TERMINA.
+        </p>
+        <div id="timer" style="font-size: 2.5rem; margin-top: 40px;">00:00</div>
+    </div>
+
+    <div id="main-monitor">
+        <div id="game-box">
+            <canvas id="snakeGame" width="300" height="300"></canvas>
+        </div>
+        <p style="margin-top: 20px; font-size: 0.8rem;">CONCÉNTRATE: TABLERO REDUCIDO | VELOCIDAD CRÍTICA</p>
+    </div>
+
+    <div id="right-panel">
+        <div class="info-box">ENTREVISTADO: <br><span style="color:white">ID_UNIFIED_01</span></div>
+        <div class="info-box">VELOCIDAD: <span id="v-val">1.0x</span></div>
+        <div class="info-box" style="color: var(--danger)">ATENCIÓN:<br>NO TOCAR TECLAS DE NAVEGACIÓN (ALT+TAB, WIN).</div>
+    </div>
+
+    <div id="death">
+        <h1 style="font-size: 3rem;">TEST FALLIDO</h1>
+        <p id="reason" style="font-size: 1.2rem;"></p>
+        <button class="retry-btn" onclick="location.reload()">REINICIAR ENTREVISTA</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById("snakeGame");
+        const ctx = canvas.getContext("2d");
+        const lockStatus = document.getElementById("lock-status");
+        
+        let isAlive = true;
+        let gameStarted = false;
+        let box = 15; // Más pequeño para que sea difícil
+        let snake = [{x: 10 * box, y: 10 * box}];
+        let food = { x: Math.floor(Math.random() * 19) * box, y: Math.floor(Math.random() * 19) * box };
+        let d = "RIGHT";
+        let score = 0;
+        let speed = 80;
+
+        // --- SISTEMA DE BLOQUEO DE RATÓN ---
+        canvas.addEventListener('click', () => {
+            canvas.requestPointerLock();
+        });
+
+        document.addEventListener('pointerlockchange', () => {
+            if (document.pointerLockElement === canvas) {
+                lockStatus.innerText = "CURSOR BLOQUEADO";
+                lockStatus.className = "active-lock";
+                gameStarted = true;
+            } else {
+                lockStatus.innerText = "RATÓN LIBRE";
+                lockStatus.className = "";
+                if(gameStarted) die("CURSOR DESBLOQUEADO (INTENTO DE FUGA)");
+            }
+        });
+
+        // --- LÓGICA SNAKE ---
+        document.addEventListener("keydown", (e) => {
+            if(!gameStarted) return;
+            if(e.keyCode == 37 && d != "RIGHT") d = "LEFT";
+            else if(e.keyCode == 38 && d != "DOWN") d = "UP";
+            else if(e.keyCode == 39 && d != "LEFT") d = "RIGHT";
+            else if(event.keyCode == 40 && d != "UP") d = "DOWN";
+        });
+
+        function draw() {
+            if(!isAlive || !gameStarted) return;
+
+            ctx.fillStyle = "black";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Dibujar serpiente
+            for(let i = 0; i < snake.length; i++) {
+                ctx.fillStyle = (i == 0) ? "#00ff41" : "#004411";
+                ctx.fillRect(snake[i].x, snake[i].y, box, box);
+            }
+
+            // Comida
+            ctx.fillStyle = "red";
+            ctx.fillRect(food.x, food.y, box, box);
+
+            let snakeX = snake[0].x;
+            let snakeY = snake[0].y;
+
+            if(d == "LEFT") snakeX -= box;
+            if(d == "UP") snakeY -= box;
+            if(d == "RIGHT") snakeX += box;
+            if(d == "DOWN") snakeY += box;
+
+            // Colisión comida
+            if(snakeX == food.x && snakeY == food.y) {
+                score++;
+                document.getElementById('v-val').innerText = (1 + (score*0.1)).toFixed(1) + "x";
+                food = { x: Math.floor(Math.random() * 19) * box, y: Math.floor(Math.random() * 19) * box };
+                clearInterval(gameLoop);
+                speed = Math.max(30, 80 - (score * 3));
+                gameLoop = setInterval(draw, speed);
+            } else {
+                snake.pop();
+            }
+
+            let newHead = { x: snakeX, y: snakeY };
+
+            // Colisión paredes o cuerpo
+            if(snakeX < 0 || snakeX >= canvas.width || snakeY < 0 || snakeY >= canvas.height || collision(newHead, snake)) {
+                die("SERPIENTE ELIMINADA");
+            }
+            snake.unshift(newHead);
+        }
+
+        function collision(head, array) {
+            for(let i = 0; i < array.length; i++) {
+                if(head.x == array[i].x && head.y == array[i].y) return true;
+            }
+            return false;
+        }
+
+        function die(reason) {
+            isAlive = false;
+            document.getElementById("reason").innerText = "CAUSA: " + reason;
+            document.getElementById("death").style.display = "flex";
+            document.exitPointerLock();
+        }
+
+        // Seguridad: Si cambia de pestaña
+        document.addEventListener("visibilitychange", () => { if (document.hidden) die("DISTRACCIÓN DETECTADA"); });
+
+        // Cronómetro
+        let secs = 0;
+        setInterval(() => {
+            if(isAlive && gameStarted) {
+                secs++;
+                const m = Math.floor(secs / 60).toString().padStart(2, '0');
+                const s = (secs % 60).toString().padStart(2, '0');
+                document.getElementById('timer').innerText = `${m}:${s}`;
+            }
+        }, 1000);
+
+        let gameLoop = setInterval(draw, speed);
+    </script>
+</body>
+</html>
